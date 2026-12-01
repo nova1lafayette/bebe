@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шахматы с Богом</title>
+<style>
+  :root {
+    --light: #EBECD0;
+    --dark: #779556;
+    --board-bg: #302E2B;
+    --bg: #262421;
+    --panel: #302E2B;
+    --text: #E8E8E8;
+    --muted: #9a9a9a;
+    --green: #81B64C;
+    --green-hover: #95CF59;
+    --yellow: #F4C430;
+    --yellow-dim: #6b5715;
+    --sq: 66px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 28px 20px;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  /* ============ ДОСКА ============ */
+  .board-wrap {
+    padding: 12px;
+    background: var(--board-bg);
+    border-radius: 10px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(8, var(--sq));
+    grid-template-rows: repeat(8, var(--sq));
+    border-radius: 4px;
+    overflow: hidden;
+    user-select: none;
+  }
+  .square {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    font-size: calc(var(--sq) * 0.78);
+    line-height: 1;
+  }
+  .light { background: var(--light); }
+  .dark  { background: var(--dark); }
+
+  .layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .layer.last-move  { background: rgba(255, 226, 84, 0.42); }
+  .layer.selected   { background: rgba(255, 226, 84, 0.55); }
+  .layer.check      { background: radial-gradient(circle, rgba(255,40,40,0.95) 0%, rgba(255,40,40,0) 72%); }
+  .layer.dot {
+    inset: auto;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 32%; height: 32%;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.18);
+  }
+  .layer.dot.capture {
+    width: 100%; height: 100%;
+    inset: 0; top: 0; left: 0;
+    transform: none;
+    background: none;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 7px rgba(0,0,0,0.18);
+  }
+
+  .piece {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .piece.w {
+    color: #ffffff;
+    text-shadow:
+      -1.2px -1.2px 0 #1a1a1a, 1.2px -1.2px 0 #1a1a1a,
+      -1.2px 1.2px 0 #1a1a1a,  1.2px 1.2px 0 #1a1a1a,
+      0 -1.2px 0 #1a1a1a, 0 1.2px 0 #1a1a1a,
+      -1.2px 0 0 #1a1a1a, 1.2px 0 0 #1a1a1a,
+      0 2px 3px rgba(0,0,0,0.25);
+  }
+  .piece.b {
+    color: #1c1b19;
+    text-shadow: 0 1px 1px rgba(255,255,255,0.15);
+  }
+
+  .coord {
+    position: absolute;
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.75;
+  }
+  .coord-file { bottom: 2px; right: 4px; }
+  .coord-rank { top: 2px; left: 4px; }
+  .light .coord { color: #6b8a47; }
+  .dark  .coord { color: #eef0d4; }
+
+  /* ============ ПАНЕЛЬ БОГА ============ */
+  .panel {
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 20px;
+    width: 320px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    border: 1px solid rgba(244,196,48,0.25);
+  }
+  .panel-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .panel-title {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--yellow);
+  }
+  .panel-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+
+  .charges-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .charges-label { font-size: 13px; color: var(--muted); }
+  .charges {
+    display: flex;
+    gap: 6px;
+  }
+  .charge-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #3e3b36;
+    border: 1px solid #555;
+    transition: all 0.2s;
+  }
+  .charge-dot.filled {
+    background: var(--yellow);
+    border-color: var(--yellow);
+    box-shadow: 0 0 8px rgba(244,196,48,0.6);
+  }
+
+  .progress-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .progress {
+    height: 6px;
+    background: #3e3b36;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 18px;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #a8882a, var(--yellow));
+    transition: width 0.25s;
+  }
+
+  .ability {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    background: #3a3835;
+    border: 1px solid #4a4741;
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: 8px;
+    transition: all 0.15s;
+    text-align: left;
+  }
+  .ability:hover:not(:disabled) {
+    background: #47443f;
+    border-color: var(--yellow);
+  }
+  .ability:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .ability-icon { font-size: 20px; }
+  .ability-cost {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--yellow);
+    background: rgba(244,196,48,0.12);
+    padding: 3px 8px;
+    border-radius: 10px;
+  }
+
+  .chooser {
+    background: #3a3835;
+    border: 1px solid var(--yellow);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 8px;
+  }
+  .chooser-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .chooser-row { display: flex; gap: 8px; }
+  .side-btn {
+    flex: 1;
+    padding: 10px;
+    background: #47443f;
+    border: 1px solid #555;
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .side-btn:hover { border-color: var(--yellow); background: #524f48; }
+
+  .cancel-btn {
+    width: 100%;
+    padding: 8px;
+    background: transparent;
+    border: 1px solid #555;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  .cancel-btn:hover { color: var(--text); border-color: #777; }
+
+  .graveyard-block {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid #3e3b36;
+  }
+  .graveyard-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .graveyard {
+    min-height: 42px;
+    font-size: 28px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .grave-piece {
+    line-height: 1;
+    padding: 2px 3px;
+    border-radius: 5px;
+    transition: all 0.15s;
+  }
+  .grave-piece.w { color: #fff; text-shadow: 0 0 2px #000, 1px 1px 0 #333; }
+  .grave-piece.b { color: #1c1b19; }
+  .grave-piece.clickable { cursor: pointer; }
+  .grave-piece.clickable:hover { background: rgba(244,196,48,0.25); }
+  .grave-piece.held {
+    background: rgba(244,196,48,0.35);
+    box-shadow: 0 0 0 2px var(--yellow);
+  }
+  .graveyard .empty {
+    font-size: 13px;
+    color: #555;
+    font-style: italic;
+    align-self: center;
+  }
+
+  .status {
+    margin-top: 16px;
+    padding: 10px 12px;
+    background: #262421;
+    border-radius: 6px;
+    font-size: 13px;
+    color: #bbb;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+  }
+  .status.gameover {
+    color: var(--yellow);
+    font-weight: 700;
+    background: rgba(244,196,48,0.1);
+  }
+
+  .reset-btn {
+    width: 100%;
+    margin-top: 12px;
+    padding: 10px;
+    background: var(--green);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .reset-btn:hover { background: var(--green-hover); }
+
+  @media (max-width: 900px) {
+    :root { --sq: 52px; }
+    .panel { width: 320px; }
+  }
+  @media (max-width: 620px) {
+    :root { --sq: 40px; }
+    body { padding: 14px; gap: 14px; }
+    .panel { width: 100%; max-width: 360px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="board-wrap">
+  <div id="board"></div>
+</div>
+
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title">🟡 Жёлтый</div>
+  </div>
+  <div class="panel-sub">Бог хаоса. Раз в 3 хода получает заряд и может вмешаться.</div>
+
+  <div class="charges-row">
+    <span class="charges-label">Заряды</span>
+    <div class="charges">
+      <span class="charge-dot" data-i="0"></span>
+      <span class="charge-dot" data-i="1"></span>
+      <span class="charge-dot" data-i="2"></span>
+    </div>
+  </div>
+
+  <div class="progress-row">
+    <span>До заряда</span>
+    <span><span id="movesUntil">3</span> / 3</span>
+  </div>
+  <div class="progress"><div class="progress-fill" id="progress"></div></div>
+
+  <button class="ability" id="btnResurrect">
+    <span class="ability-icon">✨</span>
+    <span>Воскресить</span>
+    <span class="ability-cost">1 заряд</span>
+  </button>
+  <button class="ability" id="btnExtra">
+    <span class="ability-icon">⚡</span>
+    <span>Доп. ход</span>
+    <span class="ability-cost">1 заряд</span>
+  </button>
+
+  <div class="chooser" id="extraChooser" hidden>
+    <div class="chooser-label">Кому дать дополнительный ход?</div>
+    <div class="chooser-row">
+      <button class="side-btn" data-side="w">⚪ Белым</button>
+      <button class="side-btn" data-side="b">⚫ Чёрным</button>
+    </div>
+  </div>
+
+  <button class="cancel-btn" id="btnCancel" hidden>Отмена</button>
+
+  <div class="graveyard-block">
+    <div class="graveyard-label">Кладбище</div>
+    <div class="graveyard" id="graveyard"></div>
+  </div>
+
+  <div class="status" id="status">Ход: ⚪ Белые</div>
+
+  <button class="reset-btn" id="btnReset">Новая партия</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+(() => {
+  const game = new Chess();
+  const boardEl    = document.getElementById('board');
+  const statusEl   = document.getElementById('status');
+  const graveyardEl= document.getElementById('graveyard');
+  const progressEl = document.getElementById('progress');
+  const movesUntilEl = document.getElementById('movesUntil');
+  const btnResurrect = document.getElementById('btnResurrect');
+  const btnExtra     = document.getElementById('btnExtra');
+  const btnCancel    = document.getElementById('btnCancel');
+  const extraChooser = document.getElementById('extraChooser');
+  const btnReset     = document.getElementById('btnReset');
+
+  const GLYPH = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
+
+  let selected = null;
+  let lastMove = null;
+  let graveyard = [];              // [{type, color}]
+  let yellowCharges = 0;
+  let movesSinceCharge = 0;
+  let pendingResurrect = null;     // элемент graveyard, который ставим
+  let extraTurnFor = null;         // 'w' | 'b' | null
+  let mode = null;                 // null | 'resurrect' | 'extra'
+
+  /* ---------- рендер ---------- */
+  function render() {
+    renderBoard();
+    renderPanel();
+    renderStatus();
+  }
+
+  function renderBoard() {
+    const board = game.board();
+    boardEl.innerHTML = '';
+
+    const legalTargets = new Map();
+    if (selected) {
+      game.moves({ square: selected, verbose: true })
+        .forEach(m => legalTargets.set(m.to, m));
+    }
+
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const sq = board[r][f];
+        const name = 'abcdefgh'[f] + (8 - r);
+        const isLight = (r + f) % 2 === 0;
+
+        const square = document.createElement('div');
+        square.className = 'square ' + (isLight ? 'light' : 'dark');
+        square.dataset.sq = name;
+
+        if (lastMove && (lastMove.from === name || lastMove.to === name)) {
+          square.appendChild(layer('last-move'));
+        }
+        if (game.in_check() && sq && sq.type === 'k' && sq.color === game.turn()) {
+          square.appendChild(layer('check'));
+        }
+        if (selected === name) {
+          square.appendChild(layer('selected'));
+        }
+        if (legalTargets.has(name)) {
+          const isCapture = !!legalTargets.get(name).captured;
+          square.appendChild(layer('dot' + (isCapture ? ' capture' : '')));
+        }
+
+        if (sq) {
+          const p = document.createElement('span');
+          p.className = 'piece ' + sq.color;
+          p.textContent = GLYPH[sq.type];
+          square.appendChild(p);
+        }
+
+        // координаты
+        if (r === 7) {
+          const c = document.createElement('span');
+          c.className = 'coord coord-file';
+          c.textContent = 'abcdefgh'[f];
+          square.appendChild(c);
+        }
+        if (f === 0) {
+          const c = document.createElement('span');
+          c.className = 'coord coord-rank';
+          c.textContent = 8 - r;
+          square.appendChild(c);
+        }
+
+        boardEl.appendChild(square);
+      }
+    }
+  }
+
+  function renderPanel() {
+    // заряды
+    document.querySelectorAll('.charge-dot').forEach((d, i) => {
+      d.classList.toggle('filled', i < yellowCharges);
+    });
+    movesUntilEl.textContent = 3 - movesSinceCharge;
+    progressEl.style.width = (movesSinceCharge / 3 * 100) + '%';
+
+    // кладбище
+    graveyardEl.innerHTML = '';
+    if (graveyard.length === 0) {
+      graveyardEl.innerHTML = '<span class="empty">пока пусто</span>';
+    } else {
+      graveyard.forEach(p => {
+        const s = document.createElement('span');
+        s.className = 'grave-piece ' + p.color;
+        s.textContent = GLYPH[p.type];
+        if (mode === 'resurrect') {
+          s.classList.add('clickable');
+          if (pendingResurrect === p) s.classList.add('held');
+          s.addEventListener('click', () => {
+            pendingResurrect = (pendingResurrect === p) ? null : p;
+            render();
+          });
+        }
+        graveyardEl.appendChild(s);
+      });
+    }
+
+    // кнопки
+    btnResurrect.disabled = yellowCharges <= 0 || graveyard.length === 0 || mode === 'extra';
+    btnExtra.disabled     = yellowCharges <= 0 || mode === 'resurrect' || extraTurnFor !== null;
+    btnCancel.hidden      = mode === null;
+    extraChooser.hidden   = mode !== 'extra';
+  }
+
+  function renderStatus() {
+    statusEl.classList.remove('gameover');
+
+    if (game.in_checkmate()) {
+      statusEl.textContent = '♛ МАТ. Победили ' + (game.turn() === 'w' ? 'чёрные' : 'белые');
+      statusEl.classList.add('gameover');
+      return;
+    }
+    if (game.in_draw() || game.in_stalemate()) {
+      statusEl.textContent = 'Ничья';
+      statusEl.classList.add('gameover');
+      return;
+    }
+
+    if (mode === 'resurrect') {
+      statusEl.textContent = pendingResurrect
+        ? '👉 Кликни пустую клетку для воскрешения'
+        : '👉 Выбери фигуру на кладбище';
+      return;
+    }
+    if (mode === 'extra') {
+      statusEl.textContent = '👉 Кому дать дополнительный ход?';
+      return;
+    }
+
+    let s = 'Ход: ' + (game.turn() === 'w' ? '⚪ Белые' : '⚫ Чёрные');
+    if (game.in_check()) s += ' · ШАХ';
+    if (extraTurnFor) s += ' · ⚡ доп. ход ' + (extraTurnFor === 'w' ? 'белым' : 'чёрным');
+    statusEl.textContent = s;
+  }
+
+  function layer(cls) {
+    const d = document.createElement('div');
+    d.className = 'layer ' + cls;
+    return d;
+  }
+
+  /* ---------- клики по доске ---------- */
+  boardEl.addEventListener('click', e => {
+    const el = e.target.closest('.square');
+    if (!el) return;
+    const sq = el.dataset.sq;
+
+    // Режим воскрешения
+    if (mode === 'resurrect' && pendingResurrect) {
+      if (game.get(sq)) {
+        statusEl.textContent = '⚠️ Клетка занята — выбери пустую';
+        return;
+      }
+      game.put({ type: pendingResurrect.type, color: pendingResurrect.color }, sq);
+      graveyard = graveyard.filter(p => p !== pendingResurrect);
+      pendingResurrect = null;
+      mode = null;
+      yellowCharges--;
+      render();
+      return;
+    }
+
+    // Обычные ходы
+    if (!selected) {
+      const piece = game.get(sq);
+      if (piece && piece.color === game.turn()) {
+        selected = sq;
+        render();
+      }
+      return;
+    }
+
+    if (sq === selected) {
+      selected = null;
+      render();
+      return;
+    }
+
+    const move = game.move({ from: selected, to: sq, promotion: 'q' });
+    if (!move) {
+      // если кликнули по своей фигуре — перевыбор, иначе сброс
+      const piece = game.get(sq);
+      selected = (piece && piece.color === game.turn()) ? sq : null;
+      render();
+      return;
+    }
+
+    selected = null;
+    lastMove = { from: move.from, to: move.to };
+    afterMove(move);
+  });
+
+  function afterMove(move) {
+    // взятие → кладбище
+    if (move.captured) {
+      graveyard.push({
+        type: move.captured,
+        color: move.color === 'w' ? 'b' : 'w'
+      });
+    }
+
+    // доп. ход
+    if (extraTurnFor === move.color && !game.game_over()) {
+      const parts = game.fen().split(' ');
+      parts[1] = move.color;
+      game.load(parts.join(' '));
+      extraTurnFor = null;
+    }
+
+    // заряд
+    if (!game.game_over()) {
+      movesSinceCharge++;
+      if (movesSinceCharge >= 3) {
+        yellowCharges++;
+        movesSinceCharge = 0;
+      }
+    }
+
+    render();
+  }
+
+  /* ---------- способности ---------- */
+  btnResurrect.addEventListener('click', () => {
+    if (mode === 'resurrect') {
+      mode = null;
+      pendingResurrect = null;
+    } else if (yellowCharges > 0 && graveyard.length > 0) {
+      mode = 'resurrect';
+      pendingResurrect = null;
+    }
+    render();
+  });
+
+  btnExtra.addEventListener('click', () => {
+    if (mode === 'extra') {
+      mode = null;
+    } else if (yellowCharges > 0 && extraTurnFor === null) {
+      mode = 'extra';
+    }
+    render();
+  });
+
+  extraChooser.querySelectorAll('.side-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      if (yellowCharges <= 0) return;
+      extraTurnFor = b.dataset.side;
+      yellowCharges--;
+      mode = null;
+      render();
+    });
+  });
+
+  btnCancel.addEventListener('click', () => {
+    mode = null;
+    pendingResurrect = null;
+    render();
+  });
+
+  btnReset.addEventListener('click', () => {
+    game.reset();
+    selected = null;
+    lastMove = null;
+    graveyard = [];
+    yellowCharges = 0;
+    movesSinceCharge = 0;
+    pendingResurrect = null;
+    extraTurnFor = null;
+    mode = null;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
